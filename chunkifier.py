@@ -2,6 +2,7 @@ from typing import List
 import json
 from itertools import chain
 from concurrent.futures import ProcessPoolExecutor
+from sentence_transformers import SentenceTransformer
 
 from pdf_reader import BatchReader
 
@@ -46,3 +47,21 @@ class Chunkifier:
         with ProcessPoolExecutor(max_workers=self.max_workers) as executor:
             chunks = executor.map(self._chunkify, self.data)
         return list(chain(*chunks))
+
+    def embed(self, model: str="all-MiniLM-v2") -> List[dict]:
+        model = SentenceTransformer(model)
+        chunks = self.chunkify()
+        embedings = model.encode(
+            [chunk["text"] for chunk in chunks],
+            show_progress_bar=True,
+            normalize_embeddings=True,
+        )
+        output = []
+        for chunk, embeding in zip(chunks, embedings):
+            output.append(
+                {
+                    "metadata": chunk["metadata"],
+                    "embeding": embeding,
+                }
+            )
+        return output
