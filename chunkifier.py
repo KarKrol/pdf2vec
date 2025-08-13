@@ -5,6 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 from sentence_transformers import SentenceTransformer
 
 from pdf_reader import BatchReader
+from chromdb_handler import ChromaDBHandler
 
 
 class Chunkifier:
@@ -62,6 +63,11 @@ class Chunkifier:
                 {
                     "metadata": chunk["metadata"],
                     "embeding": embeding,
+                    "text": chunk["text"]
                 }
             )
         return output
+
+    def write_to_db(self, db_name: str="my_collection"):
+        handler = ChromaDBHandler(collection_name=db_name)
+        handler.write(self.embed())
