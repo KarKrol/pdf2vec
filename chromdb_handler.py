@@ -5,7 +5,7 @@ from sentence_transformers import SentenceTransformer
 class ChromaDBHandler:
     def __init__(
             self,
-            model: str="all-MiniLM-v2",
+            model: str="all-MiniLM-L6-v2",
             collection_name: str="my_collection"
         ):
         self.chroma_client = chromadb.Client()
@@ -29,7 +29,7 @@ class ChromaDBHandler:
         results = self.collection.query(
             query_embeddings=self.model.encode(
                 [request],
-                show_progress_bar=True,
+                show_progress_bar=False,
                 normalize_embeddings=True,
             ),
             n_results=n_results

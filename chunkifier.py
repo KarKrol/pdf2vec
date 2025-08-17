@@ -49,7 +49,7 @@ class Chunkifier:
             chunks = executor.map(self._chunkify, self.data)
         return list(chain(*chunks))
 
-    def embed(self, model: str="all-MiniLM-v2") -> List[dict]:
+    def embed(self, model: str="all-MiniLM-L6-v2") -> List[dict]:
         model = SentenceTransformer(model)
         chunks = self.chunkify()
         embedings = model.encode(
