@@ -3,7 +3,7 @@ from unittest.mock import mock_open, patch
 import json
 import tempfile
 
-from chunkifier import Chunkifier
+from chromdb_handler import Chunkifier
 
 
 def test_chunkifier_short_text():

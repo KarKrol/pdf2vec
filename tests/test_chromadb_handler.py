@@ -1,13 +1,27 @@
 import pytest
 import uuid
 from unittest.mock import MagicMock, patch
-from chromdb_handler import ChromaDBHandler
+from chromdb_handler import ChromaDBHandler, PDFSearchClient
 
 @pytest.fixture
 def test_chunks():
     return [
-        {"text": "Hello world", "metadata": {"filename": "doc1", "chunk_index": 0}, "embedding": [0.1, 0.2, 0.3]},
-        {"text": "Foo bar", "metadata": {"filename": "doc2", "chunk_index": 0}, "embedding": [0.4, 0.5, 0.6]}
+        {
+            "text": "Hello world",
+            "metadata": {
+                "filename": "doc1",
+                "chunk_index": 0
+            },
+            "embedding": [0.1, 0.2, 0.3]
+        },
+        {
+            "text": "Foo bar",
+            "metadata": {
+                "filename": "doc2",
+                "chunk_index": 0
+            },
+            "embedding": [0.4, 0.5, 0.6]
+        }
     ]
 
 def test_write_and_count(test_chunks):
@@ -60,3 +74,72 @@ def test_query_returns_formatted_results(mock_chroma_and_model):
     args, kwargs = mock_collection.query.call_args
     assert kwargs["query_embeddings"] == [[0.1, 0.2, 0.3]]
     assert kwargs["n_results"] == 1
+
+@pytest.fixture
+def mock_pipeline():
+    with patch("chromdb_handler.Chunkifier") as MockChunkifier, \
+         patch("chromdb_handler.ChromaDBHandler") as MockDB:
+        mock_chunkifier = MagicMock()
+        mock_chunkifier.chunkify.return_value = [
+            {
+                "text": "abc",
+                "metadata": {
+                    "filename": "doc1",
+                    "chunk_index": 0
+                }
+            }
+        ]
+        mock_chunkifier.embed.return_value = [
+            {
+                "embedding": [0.1, 0.2, 0.3],
+                "metadata": {
+                    "filename": "doc1",
+                    "chunk_index": 0
+                },
+                "text": "abc"
+            }
+        ]
+        mock_db = MagicMock()
+        mock_db.query.return_value = [
+            {
+                "id": "doc1-0",
+                "document": "abc",
+                "metadata": {
+                    "filename": "doc1"
+                },
+                "distance": 0.12
+            }
+        ]
+        MockChunkifier.return_value = mock_chunkifier
+        MockDB.return_value = mock_db
+
+        yield PDFSearchClient(), mock_chunkifier, mock_db
+
+
+def test_ingest_pdfs(mock_pipeline):
+    client, mock_chunkifier, mock_db = mock_pipeline
+    client.ingest_pdfs(["f1.pdf", "f2.pdf"])
+
+    mock_chunkifier.load_from_pdfs.assert_called_once_with(["f1.pdf", "f2.pdf"])
+    mock_chunkifier.chunkify.assert_called_once()
+    mock_chunkifier.embed.assert_called_once()
+    mock_db.write.assert_called_once()
+
+
+def test_ingest_jsonl(mock_pipeline):
+    client, mock_chunkifier, mock_db = mock_pipeline
+    client.ingest_jsonl("docs.jsonl")
+
+    mock_chunkifier.load_from_jsonl.assert_called_once_with("docs.jsonl")
+    mock_chunkifier.chunkify.assert_called_once()
+    mock_chunkifier.embed.assert_called_once()
+    mock_db.write.assert_called_once()
+
+
+def test_search(mock_pipeline):
+    client, _, mock_db = mock_pipeline
+    results = client.search("test", n_results=3)
+
+    mock_db.query.assert_called_once_with("test", n_results=3)
+    assert results[0]["id"] == "doc1-0"
+    assert results[0]["document"] == "abc"
