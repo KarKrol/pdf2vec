@@ -2,6 +2,7 @@ import chromadb
 from typing import List
 import json
 from itertools import chain
+from ollama import Client
 
 from concurrent.futures import ProcessPoolExecutor
 from sentence_transformers import SentenceTransformer
@@ -119,13 +120,15 @@ class PDFSearchClient:
     def __init__(
             self,
             model_name: str="all-MiniLM-L6-v2",
-            collection: str="pdf_collection"
+            collection: str="pdf_collection",
+            hostname: str="http://localhost:11434"
         ):
         self.chunkifier = Chunkifier()
         self.db = ChromaDBHandler(
             collection_name=collection,
-            model_name=model_name
+            model=model_name
         )
+        self.ollama = Client(host=hostname)
 
     def ingest_pdfs(self, pdf_files: List[str]):
         self.chunkifier.load_from_pdfs(pdf_files)
@@ -141,3 +144,27 @@ class PDFSearchClient:
 
     def search(self, query: str, n_results: int=5) -> List[dict]:
         return self.db.query(query, n_results=n_results)
+    
+    def rag(self, query: str, n_results: int=5) -> str:
+        results = self.search(query, n_results=n_results)
+        docs = results["documents"][0]
+        metas = results["metadatas"][0]
+        context_parts = []
+        for doc, meta in zip(docs, metas):
+            filename = meta.get("filename", "unknown")
+            chunk_id = meta.get("chunk_index", "?")
+            context_parts.append(f"[From {filename}, chunk {chunk_id}]\n{doc}")
+        context = "\n\n".join(context_parts)
+        prompt = (
+            "Answer the question using only the context below. "
+            "Always mention the source file in your answer.\n\n"
+            f"Context:\n{context}\n\n"
+            f"Question: {query}\n\n"
+            "Answer:"
+        )
+        return self.ollama.chat(messages=[
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ])["message"]["content"]

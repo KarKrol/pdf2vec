@@ -143,3 +143,30 @@ def test_search(mock_pipeline):
     mock_db.query.assert_called_once_with("test", n_results=3)
     assert results[0]["id"] == "doc1-0"
     assert results[0]["document"] == "abc"
+
+def test_rag_builds_prompt_and_returns_answer(monkeypatch):
+    fake_results = {
+        "documents": [["This is chunk A", "This is chunk B"]],
+        "metadatas": [[
+            {"filename": "file1.pdf", "chunk_index": 0},
+            {"filename": "file2.pdf", "chunk_index": 1},
+        ]]
+    }
+
+    client = PDFSearchClient()
+    client.search = MagicMock(return_value=fake_results)
+
+    fake_response = {"message": {"content": "Mocked answer"}}
+    client.ollama.chat = MagicMock(return_value=fake_response)
+
+    answer = client.rag("What is inside?", n_results=2)
+
+    assert "Mocked answer" == answer
+    client.search.assert_called_once_with("What is inside?", n_results=2)
+    client.ollama.chat.assert_called_once()
+
+    sent_prompt = client.ollama.chat.call_args[1]["messages"][0]["content"]
+    assert "file1.pdf" in sent_prompt
+    assert "This is chunk A" in sent_prompt
+    assert "file2.pdf" in sent_prompt
+    assert "This is chunk B" in sent_prompt
